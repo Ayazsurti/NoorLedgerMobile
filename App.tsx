@@ -195,7 +195,7 @@ const LATEST_RELEASE_JSON_URL =
   'https://raw.githubusercontent.com/Ayazsurti/NoorLedgerMobile/main/version.json';
 
 // Har naye GitHub build ke saath ise update kar dena (v3 = 3, v4 = 4, ...)
-const CURRENT_BUILD_NUMBER = 3;
+const CURRENT_BUILD_NUMBER = 5;
 
 const STORAGE_KEYS = {
   adminCreds: '@noorledger_admin_creds_v5',
