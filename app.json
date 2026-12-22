@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "NoorLedgerMobile",
+    "name": "AL-IMARAT CHARITABLE TRUST",
     "slug": "NoorLedgerMobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -16,18 +16,41 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "permissions": [
+        "RECORD_AUDIO",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ],
+      "predictiveBackGestureEnabled": false,
+      "package": "com.ayazsurti.alimarat"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sharing"
+      "expo-sharing",
+      "react-native-blob-util",
+      "@config-plugins/react-native-pdf",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 24,
+            "compileSdkVersion": 37,
+            "targetSdkVersion": 36
+          }
+        }
+      ],
+      "expo-status-bar",
+      "expo-audio",
+      "expo-asset"
     ],
     "extra": {
       "eas": {
-        "projectId": "2d1740b8-e1a8-46eb-aa06-cb33c45294ca"
+        "projectId": "d3e58cbc-199c-4d79-be5e-04d21de4abd7"
       }
-    }
+    },
+    "owner": "ayazsurti5000"
   }
 }
