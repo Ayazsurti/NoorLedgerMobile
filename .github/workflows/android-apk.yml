@@ -5,7 +5,6 @@ on:
     branches: [ main ]
     paths-ignore:
       - 'version.json'
-      - 'NoorLedgerMobile/version.json'
       - 'README.md'
   workflow_dispatch:
 
@@ -31,22 +30,20 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies
-        working-directory: NoorLedgerMobile
         run: npm ci
 
       - name: Prebuild Android (if needed)
-        working-directory: NoorLedgerMobile
         run: npx expo prebuild --platform android --no-install
 
       - name: Build Release APK
-        working-directory: NoorLedgerMobile/android
+        working-directory: android
         run: ./gradlew assembleRelease
 
       - name: Prepare APK & version.json
         id: meta
         run: |
           TAG="v${{ github.run_number }}"
-          APK_SRC=$(find NoorLedgerMobile/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          APK_SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$APK_SRC" ]; then
             echo "APK file not found!"
             exit 1
@@ -80,7 +77,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          cp version.json NoorLedgerMobile/version.json
-          git add NoorLedgerMobile/version.json
+          git add version.json
           git commit -m "chore: update latest APK link (${{ steps.meta.outputs.tag }})" || exit 0
           git push
