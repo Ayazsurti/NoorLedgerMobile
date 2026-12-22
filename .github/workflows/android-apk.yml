@@ -35,6 +35,18 @@ jobs:
       - name: Prebuild Android (if needed)
         run: npx expo prebuild --platform android --no-install
 
+      - name: Sync build number into App.tsx
+        run: |
+          node -e "
+            const fs = require('fs');
+            let code = fs.readFileSync('App.tsx', 'utf8');
+            code = code.replace(
+              /const CURRENT_BUILD_NUMBER\s*=\s*\d+;/,
+              'const CURRENT_BUILD_NUMBER = ${{ github.run_number }};'
+            );
+            fs.writeFileSync('App.tsx', code, 'utf8');
+          "
+
       - name: Build Release APK
         working-directory: android
         run: ./gradlew assembleRelease
