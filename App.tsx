@@ -184,6 +184,19 @@ interface PreviewTarget {
   onDelete?: () => void;
 }
 
+interface GitHubReleaseMeta {
+  version?: string;
+  buildNumber?: number;
+  apkUrl?: string;
+  updatedAt?: string;
+}
+
+const LATEST_RELEASE_JSON_URL =
+  'https://raw.githubusercontent.com/Ayazsurti/NoorLedgerMobile/main/version.json';
+
+// Har naye GitHub build ke saath ise update kar dena (v3 = 3, v4 = 4, ...)
+const CURRENT_BUILD_NUMBER = 3;
+
 const STORAGE_KEYS = {
   adminCreds: '@noorledger_admin_creds_v5',
   users: '@noorledger_users_v5',
@@ -590,10 +603,13 @@ function NoorLedgerAppContent() {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [beneficiaries, setBeneficiaries] = useState<BeneficiaryRecord[]>([]);
 
-  // App Update state
+  // App Update state (GitHub Releases + Direct Download Buttons)
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateStatusMsg, setUpdateStatusMsg] = useState('');
+  const [updateAvailable, setUpdateAvailable] = useState(false);
   const [latestApkUrl, setLatestApkUrl] = useState('');
+  const [latestReleaseInfo, setLatestReleaseInfo] =
+    useState<GitHubReleaseMeta | null>(null);
 
   // Chat state (4 tabs + separate Chat Box Modal + Media + Presence + Socket.IO)
   const [chatSubTab, setChatSubTab] = useState<ChatSubTab>('user');
@@ -729,10 +745,7 @@ function NoorLedgerAppContent() {
 
   useEffect(() => {
     if (!storageReady) return;
-    void AsyncStorage.setItem(
-      STORAGE_KEYS.apkUpdateUrl,
-      latestApkUrl
-    );
+    void AsyncStorage.setItem(STORAGE_KEYS.apkUpdateUrl, latestApkUrl);
   }, [latestApkUrl, storageReady]);
 
   useEffect(() => {
@@ -918,7 +931,6 @@ function NoorLedgerAppContent() {
       : buildPrivateThreadKey(myChatKey, activePeer.key)
     : null;
 
-  // Socket.IO presence + listeners
   useEffect(() => {
     if (!storageReady || !role || !myChatId) return;
 
@@ -1019,7 +1031,6 @@ function NoorLedgerAppContent() {
     };
   }, [storageReady, role, myChatKey, myChatId, activeThreadKey]);
 
-  // Join thread & mark read when chat box opens
   useEffect(() => {
     if (!chatWindowOpen || !activeThreadKey || !role) return;
 
@@ -1181,7 +1192,6 @@ function NoorLedgerAppContent() {
     ]);
   };
 
-  // expo-audio voice recording (SDK 58 compatible)
   const toggleVoiceRecording = async () => {
     try {
       const expoAudioModule: any = await import('expo-audio').catch(
@@ -1260,7 +1270,6 @@ function NoorLedgerAppContent() {
     }
   };
 
-  // expo-audio voice playback
   const playVoiceMessage = async (msg: ChatMessage) => {
     if (!msg.attachment || msg.attachment.kind !== 'audio') return;
     try {
@@ -1308,7 +1317,6 @@ function NoorLedgerAppContent() {
     }
   };
 
-  // Emit message over Socket.IO
   const handleSendPrivateMessage = () => {
     const trimmed = chatDraft.trim();
     const media = chatImageDraft || chatAudioDraft;
@@ -1530,27 +1538,124 @@ function NoorLedgerAppContent() {
     }
   }, [role, currentUser, currentTrusty, storageReady]);
 
-  const handleCheckForAppUpdate = async () => {
+  const fetchLatestApkFromGitHub = useCallback(async (): Promise<boolean> => {
     setCheckingUpdate(true);
-    setUpdateStatusMsg('');
+    setUpdateStatusMsg('Update check ho raha hai...');
+    try {
+      const res = await fetch(`${LATEST_RELEASE_JSON_URL}?t=${Date.now()}`, {
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data: GitHubReleaseMeta = await res.json();
+      if (data?.apkUrl) {
+        const apkUrlStr = String(data.apkUrl);
+        const remoteBuild = Number(data.buildNumber || 0);
+        const remoteVersion = data.version || `v${remoteBuild || 'latest'}`;
+
+        setLatestReleaseInfo(data);
+        setLatestApkUrl(apkUrlStr);
+
+        if (remoteBuild > CURRENT_BUILD_NUMBER) {
+          setUpdateAvailable(true);
+          setUpdateStatusMsg(`Naya update available hai: ${remoteVersion}`);
+          return true;
+        } else {
+          setUpdateAvailable(false);
+          setUpdateStatusMsg(
+            `Aapka app latest version (${remoteVersion}) par hai.`
+          );
+          return false;
+        }
+      } else {
+        setUpdateAvailable(false);
+        setUpdateStatusMsg('Abhi tak koi APK release nahi mila.');
+        return false;
+      }
+    } catch (err: any) {
+      setUpdateAvailable(false);
+      setUpdateStatusMsg(
+        `Update check nahi ho paya (${err?.message || 'Internet check karein'}).`
+      );
+      return false;
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (role && bottomDrawer === 'account' && accountTab === 'appUpdate') {
+      void fetchLatestApkFromGitHub();
+    }
+  }, [role, bottomDrawer, accountTab, fetchLatestApkFromGitHub]);
+
+  const handleDownloadLater = () => {
+    const ver = latestReleaseInfo?.version || 'New';
+    setUpdateAvailable(false);
+    setUpdateStatusMsg(
+      `Update ${ver} baad ke liye skip kiya. Jab chahein check karein.`
+    );
+  };
+
+  const handleOpenApkDownloadUrl = async (overrideUrl?: string) => {
+    const url = (overrideUrl ?? latestApkUrl).trim();
+    if (!url) {
+      Alert.alert(
+        'No APK Link',
+        'Abhi latest APK link nahi mila. Check for Update par click karein.'
+      );
+      return;
+    }
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Invalid URL', 'Is APK link ko open nahi kiya ja sakta.');
+    }
+  };
+
+  const handleCheckForAppUpdate = async () => {
+    const hasNewApk = await fetchLatestApkFromGitHub();
+
+    if (hasNewApk && latestReleaseInfo?.apkUrl) {
+      const remoteVersion =
+        latestReleaseInfo.version || `v${latestReleaseInfo.buildNumber || ''}`;
+      const apkUrlStr = String(latestReleaseInfo.apkUrl);
+
+      Alert.alert(
+        `Update Available (${remoteVersion})`,
+        'AL-IMARAT CHARITABLE TRUST ka naya version aa gaya hai. Abhi download karna chahte hain?',
+        [
+          {
+            text: 'Download Later',
+            style: 'cancel',
+            onPress: handleDownloadLater,
+          },
+          {
+            text: 'Download Now',
+            onPress: () => {
+              void handleOpenApkDownloadUrl(apkUrlStr);
+            },
+          },
+        ]
+      );
+      return;
+    }
+
     try {
       const Updates: any = await import('expo-updates').catch(() => null);
       if (!Updates?.checkForUpdateAsync) {
-        setUpdateStatusMsg(
-          'OTA module is build mein available nahi hai. Naya EAS APK release check karein.'
-        );
         return;
       }
-
       const res = await Updates.checkForUpdateAsync();
       if (res.isAvailable) {
-        setUpdateStatusMsg('Naya update mila hai, download ho raha hai...');
+        setUpdateStatusMsg('OTA update mila hai, download ho raha hai...');
         await Updates.fetchUpdateAsync();
         Alert.alert(
           'Update Ready',
           'Naya update download ho gaya hai. Kya aap abhi app restart karna chahte hain?',
           [
-            { text: 'Baad Mein', style: 'cancel' },
+            { text: 'Download Later', style: 'cancel' },
             {
               text: 'Restart Now',
               onPress: () => {
@@ -1559,33 +1664,10 @@ function NoorLedgerAppContent() {
             },
           ]
         );
-      } else {
-        setUpdateStatusMsg('Aapka app already latest version par hai.');
       }
     } catch {
-      setUpdateStatusMsg(
-        'Update check nahi ho paya. Internet ya EAS update config check karein.'
-      );
-    } finally {
-      setCheckingUpdate(false);
+      // GitHub APK status already set above
     }
-  };
-
-  const handleOpenApkDownloadUrl = async () => {
-    const url = latestApkUrl.trim();
-    if (!url) {
-      Alert.alert(
-        'Missing URL',
-        'Pehle latest APK download URL daalein (https://...).'
-      );
-      return;
-    }
-    const supported = await Linking.canOpenURL(url);
-    if (!supported) {
-      Alert.alert('Invalid URL', 'Is link ko open nahi kiya ja sakta.');
-      return;
-    }
-    await Linking.openURL(url);
   };
 
   const handleViewAttachment = async (target: PreviewTarget) => {
@@ -2671,6 +2753,7 @@ function NoorLedgerAppContent() {
     setBackupMsg('');
     setBackupError('');
     setUpdateStatusMsg('');
+    setUpdateAvailable(false);
   };
 
   const handleLogout = () => {
@@ -4396,7 +4479,7 @@ function NoorLedgerAppContent() {
                   accountTab === 'appUpdate' && styles.choiceChipTextActive,
                 ]}
               >
-                App Update
+                App Update{updateAvailable ? ' • NEW' : ''}
               </Text>
             </TouchableOpacity>
 
@@ -4481,8 +4564,18 @@ function NoorLedgerAppContent() {
             {accountTab === 'appUpdate' && (
               <View style={styles.changePassCard}>
                 <Text style={styles.myStatsHeading}>App Update</Text>
-                <Text style={styles.infoLine}>Current Version: 1.0.0</Text>
-                
+                <Text style={styles.infoLine}>
+                  Current Version: v{CURRENT_BUILD_NUMBER}
+                </Text>
+                <Text style={styles.infoLine}>
+                  Latest Build:{' '}
+                  {latestReleaseInfo?.version || `v${CURRENT_BUILD_NUMBER}`}
+                </Text>
+                {latestReleaseInfo?.updatedAt ? (
+                  <Text style={styles.recordSub}>
+                    Updated: {latestReleaseInfo.updatedAt}
+                  </Text>
+                ) : null}
 
                 {updateStatusMsg ? (
                   <Text style={styles.successText}>{updateStatusMsg}</Text>
@@ -4505,25 +4598,29 @@ function NoorLedgerAppContent() {
                   </Text>
                 </TouchableOpacity>
 
-                <Text style={styles.label}>Latest APK Download Link</Text>
-                <TextInput
-                  style={styles.input}
-                  value={latestApkUrl}
-                  onChangeText={setLatestApkUrl}
-                  placeholder="https://expo.dev/... ya apna APK URL"
-                  autoCapitalize="none"
-                />
+                {updateAvailable && latestApkUrl ? (
+                  <View style={styles.updateActionRow}>
+                    <TouchableOpacity
+                      style={styles.downloadLaterBtn}
+                      onPress={handleDownloadLater}
+                    >
+                      <Text style={styles.downloadLaterText}>
+                        Download Later
+                      </Text>
+                    </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.uploadBtn}
-                  onPress={() => {
-                    void handleOpenApkDownloadUrl();
-                  }}
-                >
-                  <Text style={styles.uploadBtnText}>
-                    ⬇ Open Latest APK Link
-                  </Text>
-                </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.downloadNowBtn}
+                      onPress={() => {
+                        void handleOpenApkDownloadUrl(latestApkUrl);
+                      }}
+                    >
+                      <Text style={styles.downloadNowText}>
+                        ⬇ Download Now ({latestReleaseInfo?.version || 'New'})
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
             )}
 
@@ -6648,6 +6745,43 @@ const styles = StyleSheet.create({
     color: '#fefae0',
     fontWeight: '700',
     fontSize: 14,
+  },
+  updateActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  downloadLaterBtn: {
+    flex: 1,
+    backgroundColor: '#e5e7eb',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  downloadLaterText: {
+    color: '#0f172a',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  downloadNowBtn: {
+    flex: 1.4,
+    backgroundColor: '#16a34a',
+    borderWidth: 1,
+    borderColor: '#c9a227',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  downloadNowText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 13,
   },
   uploadBtnRow: {
     flexDirection: 'row',
