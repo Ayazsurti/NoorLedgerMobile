@@ -118,10 +118,13 @@ interface CategoryItem {
   defaultType: string;
 }
 
+type EntryFlow = 'in' | 'out';
+
 interface ContributionEntry {
   id: number;
   receiptNo: string;
-  entryType: EntryType;
+  entryType: EntryType | string;
+  flowDirection?: EntryFlow;
   category: string;
   contributor: string;
   amount: number;
@@ -209,6 +212,7 @@ const STORAGE_KEYS = {
   chatGroups: '@noorledger_chat_groups_v1',
   presence: '@noorledger_presence_v1',
   apkUpdateUrl: '@noorledger_apk_update_url_v1',
+  typeFlows: '@noorledger_type_flows_v1',
 };
 
 const DEFAULT_ADMIN_CREDS = {
@@ -217,6 +221,12 @@ const DEFAULT_ADMIN_CREDS = {
 };
 
 const ENTRY_TYPES: EntryType[] = ['Zakat', 'Chanda', 'Donation', 'Expense'];
+const DEFAULT_TYPE_FLOWS: Record<string, EntryFlow> = {
+  Zakat: 'in',
+  Chanda: 'in',
+  Donation: 'in',
+  Expense: 'out',
+};
 const HELP_TYPES = [
   'Ration',
   'Medical',
@@ -243,6 +253,16 @@ const DEFAULT_CATEGORIES: CategoryItem[] = [
   { id: 3, name: 'Madarsa & Taleem', defaultType: 'Donation' },
   { id: 4, name: 'Ration & Medical Help', defaultType: 'Expense' },
 ];
+
+function getFlowForType(
+  typeName: string,
+  typeFlows?: Record<string, EntryFlow>
+): EntryFlow {
+  if (typeFlows && typeFlows[typeName]) {
+    return typeFlows[typeName];
+  }
+  return typeName.toLowerCase() === 'expense' ? 'out' : 'in';
+}
 
 function buildPrivateThreadKey(a: string, b: string): string {
   return `dm:${[a, b].sort().join('__')}`;
@@ -520,7 +540,11 @@ async function downloadFileToLocalStorage(fileItem: AttachedFile): Promise<void>
   }
 }
 
+
 function NoorLedgerAppContent() {
+  const [typeFlows, setTypeFlows] =
+  useState<Record<string, EntryFlow>>(DEFAULT_TYPE_FLOWS);
+const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
@@ -636,7 +660,7 @@ function NoorLedgerAppContent() {
   const playerRef = useRef<any>(null);
   const chatListRef = useRef<FlatList<ChatMessage> | null>(null);
 
-  useEffect(() => {
+ useEffect(() => {
     let active = true;
     const loadPersistedData = async () => {
       try {
@@ -652,6 +676,7 @@ function NoorLedgerAppContent() {
           savedChatGroups,
           savedPresence,
           savedApkUrl,
+          savedTypeFlows,
         ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.adminCreds),
           AsyncStorage.getItem(STORAGE_KEYS.users),
@@ -664,6 +689,7 @@ function NoorLedgerAppContent() {
           AsyncStorage.getItem(STORAGE_KEYS.chatGroups),
           AsyncStorage.getItem(STORAGE_KEYS.presence),
           AsyncStorage.getItem(STORAGE_KEYS.apkUpdateUrl),
+          AsyncStorage.getItem(STORAGE_KEYS.typeFlows),
         ]);
 
         if (!active) return;
@@ -731,6 +757,12 @@ function NoorLedgerAppContent() {
         if (savedApkUrl) {
           setLatestApkUrl(savedApkUrl);
         }
+        if (savedTypeFlows) {
+          const parsedFlows = JSON.parse(savedTypeFlows);
+          if (parsedFlows && typeof parsedFlows === 'object') {
+            setTypeFlows({ ...DEFAULT_TYPE_FLOWS, ...parsedFlows });
+          }
+        }
       } catch (err) {
         console.warn('AsyncStorage load error:', err);
       } finally {
@@ -744,9 +776,9 @@ function NoorLedgerAppContent() {
   }, []);
 
   useEffect(() => {
-    if (!storageReady) return;
-    void AsyncStorage.setItem(STORAGE_KEYS.apkUpdateUrl, latestApkUrl);
-  }, [latestApkUrl, storageReady]);
+  if (!storageReady) return;
+  void AsyncStorage.setItem(STORAGE_KEYS.typeFlows, JSON.stringify(typeFlows));
+}, [typeFlows, storageReady]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -2648,18 +2680,20 @@ function NoorLedgerAppContent() {
 
     const { dateStr, timeStr } = getFormattedNow();
 
-    const newEntry: ContributionEntry = {
-      id: Date.now(),
-      receiptNo: receiptCode,
-      entryType,
-      category: selectedCategory,
-      contributor: contributor.trim() || 'Anonymous',
-      amount: numericAmount,
-      date: entryDate.trim() || dateStr,
-      entryTime: timeStr,
-      note: note.trim(),
-      createdBy: actorName,
-    };
+    const resolvedFlow = getFlowForType(entryType, typeFlows);
+const newEntry: ContributionEntry = {
+  id: Date.now(),
+  receiptNo: receiptCode,
+  entryType,
+  flowDirection: resolvedFlow,
+  category: selectedCategory,
+  contributor: contributor.trim() || 'Anonymous',
+  amount: numericAmount,
+  date: entryDate.trim() || dateStr,
+  entryTime: timeStr,
+  note: note.trim(),
+  createdBy: actorName,
+};
 
     setEntries((prev) => [newEntry, ...prev]);
     setContributor('');
