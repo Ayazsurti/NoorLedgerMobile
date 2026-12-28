@@ -540,11 +540,10 @@ async function downloadFileToLocalStorage(fileItem: AttachedFile): Promise<void>
   }
 }
 
-
 function NoorLedgerAppContent() {
   const [typeFlows, setTypeFlows] =
-  useState<Record<string, EntryFlow>>(DEFAULT_TYPE_FLOWS);
-const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
+    useState<Record<string, EntryFlow>>(DEFAULT_TYPE_FLOWS);
+  const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
@@ -660,7 +659,7 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
   const playerRef = useRef<any>(null);
   const chatListRef = useRef<FlatList<ChatMessage> | null>(null);
 
- useEffect(() => {
+  useEffect(() => {
     let active = true;
     const loadPersistedData = async () => {
       try {
@@ -776,9 +775,9 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
   }, []);
 
   useEffect(() => {
-  if (!storageReady) return;
-  void AsyncStorage.setItem(STORAGE_KEYS.typeFlows, JSON.stringify(typeFlows));
-}, [typeFlows, storageReady]);
+    if (!storageReady) return;
+    void AsyncStorage.setItem(STORAGE_KEYS.typeFlows, JSON.stringify(typeFlows));
+  }, [typeFlows, storageReady]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -1479,8 +1478,8 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
     useState<BeneficiaryFilterField>('all');
   const [benSearchQuery, setBenSearchQuery] = useState('');
 
-  // Entry states
-  const [entryType, setEntryType] = useState<EntryType>('Zakat');
+  // Entry states (dynamic string for custom types)
+  const [entryType, setEntryType] = useState<string>('Zakat');
   const [customCategory, setCustomCategory] = useState('');
   const selectedCategory = categories.some((c) => c.name === customCategory)
     ? customCategory
@@ -1494,7 +1493,7 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
     new Date().toISOString().slice(0, 10)
   );
   const [note, setNote] = useState('');
-  const [filterType, setFilterType] = useState<'All' | EntryType>('All');
+  const [filterType, setFilterType] = useState<string>('All');
 
   // Password management states
   const [adminNewPassInput, setAdminNewPassInput] = useState('');
@@ -1532,9 +1531,17 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
           merged.push(cat.defaultType);
         }
       }
+      for (const tKey of Object.keys(typeFlows)) {
+        if (
+          tKey &&
+          !merged.some((t) => t.toLowerCase() === tKey.toLowerCase())
+        ) {
+          merged.push(tKey);
+        }
+      }
       return merged;
     });
-  }, [categories]);
+  }, [categories, typeFlows]);
 
   useEffect(() => {
     if (trusties.length > 0 && selectedTrustyPassId === null) {
@@ -2309,16 +2316,20 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
 
     Alert.alert(
       'Do u want to add?',
-      `"${trimmed}" ko Default Type mein add karna hai?`,
+      `"${trimmed}" (${newTypeFlow === 'in' ? 'IN' : 'OUT'}) ko Default Type mein add karna hai?`,
       [
         { text: 'No', style: 'cancel' },
         {
           text: 'Yes',
           onPress: () => {
             setEntryTypeOptions((prev) => [...prev, trimmed]);
+            setTypeFlows((prev) => ({ ...prev, [trimmed]: newTypeFlow }));
             setCategoryDefaultType(trimmed);
+            setEntryType(trimmed);
             setNewDefaultTypeName('');
-            setCategoryMsg(`Default Type "${trimmed}" add ho gayi.`);
+            setCategoryMsg(
+              `Default Type "${trimmed}" (${newTypeFlow === 'in' ? 'IN ↓' : 'OUT ↑'}) add ho gayi.`
+            );
           },
         },
       ]
@@ -2352,7 +2363,18 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
               if (categoryDefaultType === typeToRemove) {
                 setCategoryDefaultType(remaining[0] || 'Chanda');
               }
+              if (entryType === typeToRemove) {
+                setEntryType(remaining[0] || 'Zakat');
+              }
+              if (filterType === typeToRemove) {
+                setFilterType('All');
+              }
               return remaining;
+            });
+            setTypeFlows((prev) => {
+              const next = { ...prev };
+              delete next[typeToRemove];
+              return next;
             });
             setCategoryMsg(`Default Type "${typeToRemove}" delete ho gayi.`);
           },
@@ -2382,9 +2404,7 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
     setCategories((prev) => [...prev, newCat]);
     setCustomCategory(trimmed);
     setDocCategory(trimmed);
-    if (ENTRY_TYPES.includes(chosenType as EntryType)) {
-      setEntryType(chosenType as EntryType);
-    }
+    setEntryType(chosenType);
     setCategoryName('');
     setCategoryMsg(`Category "${trimmed}" add ho gayi.`);
   };
@@ -2679,21 +2699,21 @@ const [newTypeFlow, setNewTypeFlow] = useState<EntryFlow>('in');
     const receiptCode = `NR-${nextReceiptNum}`;
 
     const { dateStr, timeStr } = getFormattedNow();
-
     const resolvedFlow = getFlowForType(entryType, typeFlows);
-const newEntry: ContributionEntry = {
-  id: Date.now(),
-  receiptNo: receiptCode,
-  entryType,
-  flowDirection: resolvedFlow,
-  category: selectedCategory,
-  contributor: contributor.trim() || 'Anonymous',
-  amount: numericAmount,
-  date: entryDate.trim() || dateStr,
-  entryTime: timeStr,
-  note: note.trim(),
-  createdBy: actorName,
-};
+
+    const newEntry: ContributionEntry = {
+      id: Date.now(),
+      receiptNo: receiptCode,
+      entryType,
+      flowDirection: resolvedFlow,
+      category: selectedCategory,
+      contributor: contributor.trim() || 'Anonymous',
+      amount: numericAmount,
+      date: entryDate.trim() || dateStr,
+      entryTime: timeStr,
+      note: note.trim(),
+      createdBy: actorName,
+    };
 
     setEntries((prev) => [newEntry, ...prev]);
     setContributor('');
@@ -2858,20 +2878,30 @@ const newEntry: ContributionEntry = {
     );
   }
 
-  const totalZakat = entries
-    .filter((e) => e.entryType === 'Zakat')
+  // Dynamic summary & balance calculation based on entryTypeOptions + typeFlows
+  const totalIn = entries
+    .filter(
+      (e) =>
+        (e.flowDirection || getFlowForType(e.entryType, typeFlows)) === 'in'
+    )
     .reduce((s, e) => s + e.amount, 0);
-  const totalChanda = entries
-    .filter((e) => e.entryType === 'Chanda')
+
+  const totalOut = entries
+    .filter(
+      (e) =>
+        (e.flowDirection || getFlowForType(e.entryType, typeFlows)) === 'out'
+    )
     .reduce((s, e) => s + e.amount, 0);
-  const totalDonation = entries
-    .filter((e) => e.entryType === 'Donation')
-    .reduce((s, e) => s + e.amount, 0);
-  const totalExpense = entries
-    .filter((e) => e.entryType === 'Expense')
-    .reduce((s, e) => s + e.amount, 0);
-  const availableBalance =
-    totalZakat + totalChanda + totalDonation - totalExpense;
+
+  const availableBalance = totalIn - totalOut;
+
+  const summaryByType = entryTypeOptions.map((typeName) => {
+    const flow = getFlowForType(typeName, typeFlows);
+    const total = entries
+      .filter((e) => e.entryType === typeName)
+      .reduce((sum, e) => sum + e.amount, 0);
+    return { typeName, flow, total };
+  });
 
   const filteredEntries =
     filterType === 'All'
@@ -2916,11 +2946,17 @@ const newEntry: ContributionEntry = {
       : documents;
 
   const myEntriesCreditTotal = myEntries
-    .filter((e) => e.entryType !== 'Expense')
+    .filter(
+      (e) =>
+        (e.flowDirection || getFlowForType(e.entryType, typeFlows)) === 'in'
+    )
     .reduce((sum, e) => sum + e.amount, 0);
 
   const myEntriesExpenseTotal = myEntries
-    .filter((e) => e.entryType === 'Expense')
+    .filter(
+      (e) =>
+        (e.flowDirection || getFlowForType(e.entryType, typeFlows)) === 'out'
+    )
     .reduce((sum, e) => sum + e.amount, 0);
 
   const selectedTrustyForPass =
@@ -2964,6 +3000,7 @@ const newEntry: ContributionEntry = {
           chatMessages,
           chatGroups,
           presenceMap,
+          typeFlows,
         },
       };
 
@@ -3041,6 +3078,8 @@ const newEntry: ContributionEntry = {
   const isPdfPreviewOpen = Boolean(
     previewTarget && previewTarget.attachment.kind === 'pdf' && Pdf
   );
+
+  const selectedEntryFlow = getFlowForType(entryType, typeFlows);
 
   return (
     <View style={styles.page}>
@@ -3213,26 +3252,33 @@ const newEntry: ContributionEntry = {
             { paddingBottom: bottomInset + bottomBarHeight + 24 },
           ]}
         >
-          {/* Summary */}
+          {/* Dynamic Summary Boxes with IN/OUT Arrow */}
           <View style={styles.summaryRow}>
-            <View style={styles.summaryBox}>
-              <Text style={styles.summaryLabel}>Zakat</Text>
-              <Text style={styles.summaryVal}>₹{totalZakat}</Text>
-            </View>
-            <View style={styles.summaryBox}>
-              <Text style={styles.summaryLabel}>Chanda</Text>
-              <Text style={styles.summaryVal}>₹{totalChanda}</Text>
-            </View>
-            <View style={styles.summaryBox}>
-              <Text style={styles.summaryLabel}>Donation</Text>
-              <Text style={styles.summaryVal}>₹{totalDonation}</Text>
-            </View>
-            <View style={styles.summaryBox}>
-              <Text style={styles.summaryLabel}>Kharch</Text>
-              <Text style={[styles.summaryVal, { color: '#b91c1c' }]}>
-                ₹{totalExpense}
-              </Text>
-            </View>
+            {summaryByType.map(({ typeName, flow, total }) => (
+              <View key={typeName} style={styles.summaryBox}>
+                <View style={styles.summaryHeaderRow}>
+                  <Text style={styles.summaryLabel} numberOfLines={1}>
+                    {typeName}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.flowArrowBadge,
+                      flow === 'out' ? styles.flowOutText : styles.flowInText,
+                    ]}
+                  >
+                    {flow === 'out' ? '↑ OUT' : '↓ IN'}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.summaryVal,
+                    flow === 'out' && { color: '#b91c1c' },
+                  ]}
+                >
+                  ₹{total}
+                </Text>
+              </View>
+            ))}
             <View style={[styles.summaryBox, styles.balanceBox]}>
               <Text style={[styles.summaryLabel, { color: '#fefae0' }]}>
                 Balance
@@ -3257,25 +3303,29 @@ const newEntry: ContributionEntry = {
                 <>
                   <Text style={styles.label}>Type</Text>
                   <View style={styles.chipRow}>
-                    {ENTRY_TYPES.map((t) => (
-                      <TouchableOpacity
-                        key={t}
-                        style={[
-                          styles.choiceChip,
-                          entryType === t && styles.choiceChipActive,
-                        ]}
-                        onPress={() => setEntryType(t)}
-                      >
-                        <Text
+                    {entryTypeOptions.map((t) => {
+                      const flow = getFlowForType(t, typeFlows);
+                      return (
+                        <TouchableOpacity
+                          key={t}
                           style={[
-                            styles.choiceChipText,
-                            entryType === t && styles.choiceChipTextActive,
+                            styles.choiceChip,
+                            entryType === t && styles.choiceChipActive,
                           ]}
+                          onPress={() => setEntryType(t)}
                         >
-                          {t}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                          <Text
+                            style={[
+                              styles.choiceChipText,
+                              entryType === t && styles.choiceChipTextActive,
+                            ]}
+                          >
+                            {flow === 'out' ? '↑ ' : '↓ '}
+                            {t}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
 
                   <Text style={styles.label}>Category</Text>
@@ -3304,7 +3354,7 @@ const newEntry: ContributionEntry = {
                   </View>
 
                   <Text style={styles.label}>
-                    {entryType === 'Expense'
+                    {selectedEntryFlow === 'out'
                       ? 'Recipient / Purpose'
                       : 'Donor Name'}
                   </Text>
@@ -3313,7 +3363,7 @@ const newEntry: ContributionEntry = {
                     value={contributor}
                     onChangeText={setContributor}
                     placeholder={
-                      entryType === 'Expense'
+                      selectedEntryFlow === 'out'
                         ? 'Ration / Medical'
                         : 'Contributor name'
                     }
@@ -3349,7 +3399,8 @@ const newEntry: ContributionEntry = {
                     onPress={handleAddEntry}
                   >
                     <Text style={styles.primaryBtnText}>
-                      + Save {entryType}
+                      + Save {entryType} (
+                      {selectedEntryFlow === 'out' ? '↑ OUT' : '↓ IN'})
                     </Text>
                   </TouchableOpacity>
                 </>
@@ -3365,7 +3416,7 @@ const newEntry: ContributionEntry = {
               </Text>
 
               <View style={styles.chipRow}>
-                {(['All', ...ENTRY_TYPES] as const).map((f) => (
+                {['All', ...entryTypeOptions].map((f) => (
                   <TouchableOpacity
                     key={f}
                     style={[
@@ -3389,47 +3440,55 @@ const newEntry: ContributionEntry = {
               {filteredEntries.length === 0 ? (
                 <Text style={styles.hintText}>Koi entry nahi mili.</Text>
               ) : (
-                filteredEntries.map((item) => (
-                  <View key={item.id} style={styles.recordItem}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.recordTitle}>
-                        {item.contributor} • {item.entryType}
-                      </Text>
-                      <Text style={styles.recordSub}>
-                        {item.receiptNo} | {item.category} | {item.date}
-                      </Text>
-                      {item.note ? (
-                        <Text style={styles.recordSub}>{item.note}</Text>
-                      ) : null}
-                    </View>
-                    <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                      <Text
-                        style={[
-                          styles.recordAmount,
-                          item.entryType === 'Expense' && { color: '#b91c1c' },
-                        ]}
-                      >
-                        {item.entryType === 'Expense' ? '-' : '+'}₹{item.amount}
-                      </Text>
-                      <View style={{ flexDirection: 'row', gap: 6 }}>
-                        <TouchableOpacity
-                          style={styles.smallBtn}
-                          onPress={() => setSelectedReceipt(item)}
+                filteredEntries.map((item) => {
+                  const flow =
+                    item.flowDirection ||
+                    getFlowForType(item.entryType, typeFlows);
+                  const isOut = flow === 'out';
+                  return (
+                    <View key={item.id} style={styles.recordItem}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.recordTitle}>
+                          {item.contributor} • {item.entryType}
+                        </Text>
+                        <Text style={styles.recordSub}>
+                          {item.receiptNo} | {item.category} | {item.date}
+                        </Text>
+                        {item.note ? (
+                          <Text style={styles.recordSub}>{item.note}</Text>
+                        ) : null}
+                      </View>
+                      <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                        <Text
+                          style={[
+                            styles.recordAmount,
+                            isOut
+                              ? { color: '#b91c1c' }
+                              : { color: '#15803d' },
+                          ]}
                         >
-                          <Text style={styles.smallBtnText}>Receipt</Text>
-                        </TouchableOpacity>
-                        {canDeleteEntry && (
+                          {isOut ? '↑ -' : '↓ +'}₹{item.amount}
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
                           <TouchableOpacity
-                            style={styles.smallDangerBtn}
-                            onPress={() => confirmDeleteEntry(item)}
+                            style={styles.smallBtn}
+                            onPress={() => setSelectedReceipt(item)}
                           >
-                            <Text style={styles.smallDangerText}>Del</Text>
+                            <Text style={styles.smallBtnText}>Receipt</Text>
                           </TouchableOpacity>
-                        )}
+                          {canDeleteEntry && (
+                            <TouchableOpacity
+                              style={styles.smallDangerBtn}
+                              onPress={() => confirmDeleteEntry(item)}
+                            >
+                              <Text style={styles.smallDangerText}>Del</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
                       </View>
                     </View>
-                  </View>
-                ))
+                  );
+                })
               )}
             </View>
           </View>
@@ -3472,35 +3531,75 @@ const newEntry: ContributionEntry = {
 
             <Text style={styles.label}>Default Type</Text>
             <View style={styles.chipRow}>
-              {entryTypeOptions.map((t) => (
-                <View key={t} style={styles.typeChipWithDel}>
-                  <TouchableOpacity
-                    style={[
-                      styles.choiceChip,
-                      categoryDefaultType === t && styles.choiceChipActive,
-                    ]}
-                    onPress={() => setCategoryDefaultType(t)}
-                  >
-                    <Text
+              {entryTypeOptions.map((t) => {
+                const flow = getFlowForType(t, typeFlows);
+                return (
+                  <View key={t} style={styles.typeChipWithDel}>
+                    <TouchableOpacity
                       style={[
-                        styles.choiceChipText,
-                        categoryDefaultType === t && styles.choiceChipTextActive,
+                        styles.choiceChip,
+                        categoryDefaultType === t && styles.choiceChipActive,
                       ]}
+                      onPress={() => setCategoryDefaultType(t)}
                     >
-                      {t}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.typeMiniDelBtn}
-                    onPress={() => handleDeleteDefaultType(t)}
-                  >
-                    <Text style={styles.typeMiniDelText}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-              ))}
+                      <Text
+                        style={[
+                          styles.choiceChipText,
+                          categoryDefaultType === t &&
+                            styles.choiceChipTextActive,
+                        ]}
+                      >
+                        {flow === 'out' ? '↑ ' : '↓ '}
+                        {t}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.typeMiniDelBtn}
+                      onPress={() => handleDeleteDefaultType(t)}
+                    >
+                      <Text style={styles.typeMiniDelText}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
             </View>
 
             <Text style={styles.label}>Add Default Type</Text>
+            <View style={styles.chipRow}>
+              <TouchableOpacity
+                style={[
+                  styles.choiceChip,
+                  newTypeFlow === 'in' && styles.choiceChipActive,
+                ]}
+                onPress={() => setNewTypeFlow('in')}
+              >
+                <Text
+                  style={[
+                    styles.choiceChipText,
+                    newTypeFlow === 'in' && styles.choiceChipTextActive,
+                  ]}
+                >
+                  ↓ IN (Jama / +)
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.choiceChip,
+                  newTypeFlow === 'out' && styles.choiceChipActive,
+                ]}
+                onPress={() => setNewTypeFlow('out')}
+              >
+                <Text
+                  style={[
+                    styles.choiceChipText,
+                    newTypeFlow === 'out' && styles.choiceChipTextActive,
+                  ]}
+                >
+                  ↑ OUT (Kharch / -)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <View style={styles.searchRow}>
               <TextInput
                 style={[styles.input, { flex: 1, marginBottom: 0 }]}
@@ -3532,7 +3631,11 @@ const newEntry: ContributionEntry = {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.recordTitle}>{c.name}</Text>
                   <Text style={styles.recordSub}>
-                    Default Type: {c.defaultType}
+                    Default Type: {c.defaultType} (
+                    {getFlowForType(c.defaultType, typeFlows) === 'out'
+                      ? '↑ OUT'
+                      : '↓ IN'}
+                    )
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -4234,7 +4337,8 @@ const newEntry: ContributionEntry = {
         onRequestClose={() => setChatWindowOpen(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? topInset : 0}
           style={[
             styles.chatWindowPage,
             { paddingTop: topInset, paddingBottom: bottomInset },
@@ -4285,6 +4389,10 @@ const newEntry: ContributionEntry = {
             data={activeThreadMessages}
             keyExtractor={(item) => item.id}
             style={{ flex: 1 }}
+            keyboardShouldPersistTaps="handled"
+            onContentSizeChange={() =>
+              chatListRef.current?.scrollToEnd({ animated: true })
+            }
             contentContainerStyle={styles.chatWindowList}
             ListEmptyComponent={
               <Text style={styles.hintText}>
@@ -4443,7 +4551,9 @@ const newEntry: ContributionEntry = {
               value={chatDraft}
               onChangeText={setChatDraft}
               placeholder="Message likhein..."
+              placeholderTextColor="#64748b"
               multiline
+              textAlignVertical="top"
             />
 
             <TouchableOpacity
@@ -6271,7 +6381,13 @@ const newEntry: ContributionEntry = {
                   {selectedReceipt.entryTime || 'Time N/A'}
                 </Text>
                 <Text style={styles.infoLine}>
-                  Type: {selectedReceipt.entryType}
+                  Type: {selectedReceipt.entryType} (
+                  {(selectedReceipt.flowDirection ||
+                    getFlowForType(selectedReceipt.entryType, typeFlows)) ===
+                  'out'
+                    ? '↑ OUT'
+                    : '↓ IN'}
+                  )
                 </Text>
                 <Text style={styles.infoLine}>
                   Category: {selectedReceipt.category}
@@ -6997,6 +7113,22 @@ const styles = StyleSheet.create({
     padding: 12,
     elevation: 1,
   },
+  summaryHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 4,
+  },
+  flowArrowBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  flowInText: {
+    color: '#15803d',
+  },
+  flowOutText: {
+    color: '#b91c1c',
+  },
   balanceBox: {
     backgroundColor: '#0b3b2e',
     borderColor: '#c9a227',
@@ -7419,6 +7551,8 @@ const styles = StyleSheet.create({
     marginBottom: 0,
     minHeight: 42,
     maxHeight: 96,
+    color: '#0f172a',
+    fontSize: 14,
   },
   chatSendBtn: {
     backgroundColor: '#14532d',
